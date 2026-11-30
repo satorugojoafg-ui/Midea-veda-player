@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-omniplay-657d0a02-d47c-465c-9d36-d0a96c4ded1f</string>
+    <string name="recaptcha_site_key" translatable="false">6Ld7ijkuAAAAADbUfhXJKYT1pagUELtElZXR-nN0</string>
+</resources>
