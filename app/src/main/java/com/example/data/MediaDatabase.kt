@@ -3,10 +3,8 @@ package com.example.data
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
-import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -17,8 +15,11 @@ interface MediaDao {
   @Query("SELECT * FROM media_items WHERE isHidden = 0 ORDER BY dateAdded DESC")
   fun getAllVisibleMedia(): Flow<List<MediaItem>>
 
-  @Query("SELECT * FROM media_items WHERE type = :type AND isHidden = 0")
-  fun getMediaByType(type: MediaType): Flow<List<MediaItem>>
+  @Query("SELECT * FROM media_items ORDER BY dateAdded DESC")
+  fun getAllMediaIncludingHidden(): Flow<List<MediaItem>>
+
+  @Query("SELECT * FROM media_items")
+  suspend fun getAllMediaSnapshot(): List<MediaItem>
 
   @Query("SELECT * FROM media_items WHERE isFavorite = 1")
   fun getFavoriteMedia(): Flow<List<MediaItem>>
@@ -35,6 +36,21 @@ interface MediaDao {
   @Query("UPDATE media_items SET isHidden = :isHidden WHERE id = :id")
   suspend fun updateHidden(id: String, isHidden: Boolean)
 
+  @Query("UPDATE media_items SET posterUrl = :posterUrl WHERE id = :id")
+  suspend fun updatePosterUrl(id: String, posterUrl: String)
+
+  @Query("UPDATE media_items SET playCount = playCount + 1, lastPlayedAt = :playedAt, completionRatio = :completionRatio WHERE id = :id")
+  suspend fun recordPlayStats(id: String, playedAt: Long, completionRatio: Float)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertBehaviorEvent(event: PlaybackBehaviorEvent)
+
+  @Query("SELECT * FROM playback_behavior_events ORDER BY timestamp DESC LIMIT 150")
+  suspend fun getRecentBehaviorEvents(): List<PlaybackBehaviorEvent>
+
+  @Query("SELECT * FROM playback_behavior_events ORDER BY timestamp DESC LIMIT 150")
+  fun observeRecentBehaviorEvents(): Flow<List<PlaybackBehaviorEvent>>
+
   @Query("SELECT * FROM playlists")
   fun getAllPlaylists(): Flow<List<Playlist>>
 
@@ -42,7 +58,11 @@ interface MediaDao {
   suspend fun insertPlaylist(playlist: Playlist)
 }
 
-@Database(entities = [MediaItem::class, Playlist::class], version = 1, exportSchema = false)
+@Database(
+  entities = [MediaItem::class, Playlist::class, PlaybackBehaviorEvent::class],
+  version = 2,
+  exportSchema = false
+)
 abstract class MediaDatabase : RoomDatabase() {
   abstract fun mediaDao(): MediaDao
 

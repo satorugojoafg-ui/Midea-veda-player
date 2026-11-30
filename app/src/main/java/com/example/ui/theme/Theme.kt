@@ -1,61 +1,56 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-
-private val DarkColorScheme =
-  darkColorScheme(
-    primary = NeonCyan,
-    secondary = NeonPurple,
-    tertiary = NeonIndigo,
-    background = DarkBackground,
-    surface = DarkSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onPrimary = Color.Black,
-    onSecondary = Color.White,
-    onBackground = TextPrimaryDark,
-    onSurface = TextPrimaryDark,
-    onSurfaceVariant = TextSecondaryDark
-  )
-
-private val LightColorScheme =
-  lightColorScheme(
-    primary = NeonIndigo,
-    secondary = NeonPurple,
-    tertiary = NeonCyan,
-    background = LightBackground,
-    surface = LightSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onBackground = TextPrimaryLight,
-    onSurface = TextPrimaryLight,
-    onSurfaceVariant = TextSecondaryLight
-  )
 
 @Composable
 fun MyApplicationTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
-  dynamicColor: Boolean = false,
+  accentStyle: AccentStyle = AccentStyle.CYAN_NEON,
+  useRtlFont: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
+  val colorScheme = if (darkTheme) {
+    darkColorScheme(
+      primary = accentStyle.primary,
+      secondary = accentStyle.secondary,
+      tertiary = accentStyle.tertiary,
+      primaryContainer = accentStyle.primary.copy(alpha = 0.16f),
+      onPrimaryContainer = accentStyle.primary,
+      background = DarkBackground,
+      surface = DarkSurface,
+      surfaceVariant = DarkSurfaceVariant,
+      onPrimary = Color(0xFF061018),
+      onSecondary = Color.White,
+      onBackground = TextPrimaryDark,
+      onSurface = TextPrimaryDark,
+      onSurfaceVariant = TextSecondaryDark
+    )
+  } else {
+    lightColorScheme(
+      primary = accentStyle.tertiary,
+      secondary = accentStyle.secondary,
+      tertiary = accentStyle.primary,
+      primaryContainer = accentStyle.tertiary.copy(alpha = 0.12f),
+      onPrimaryContainer = accentStyle.tertiary,
+      background = LightBackground,
+      surface = LightSurface,
+      surfaceVariant = LightSurfaceVariant,
+      onPrimary = Color.White,
+      onSecondary = Color.White,
+      onBackground = TextPrimaryLight,
+      onSurface = TextPrimaryLight,
+      onSurfaceVariant = TextSecondaryLight
+    )
+  }
 
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+  MaterialTheme(
+    colorScheme = colorScheme,
+    typography = createAppTypography(useRtlFont = useRtlFont),
+    content = content
+  )
 }

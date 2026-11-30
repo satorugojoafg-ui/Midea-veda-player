@@ -8,14 +8,33 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.MediaType
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.layoutDirectionFor
+import com.example.ui.i18n.stringsFor
 import com.example.ui.screens.*
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.PlayerViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -94,88 +113,178 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
-    // STEP 1: Ensure FirebaseApp & App Check are initialized before any UI or ViewModels
+    // Configure Firebase & App Check before any Compose UI or ViewModels
     configureAppCheck(this, intent)
 
     enableEdgeToEdge()
     setContent {
       val systemDark = isSystemInDarkTheme()
-      var darkTheme by remember { mutableStateOf(systemDark) }
       val currentUser by Firebase.auth.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
-      MyApplicationTheme(darkTheme = darkTheme) {
-        val user = currentUser
-        if (user == null) {
+      val user = currentUser
+      if (user == null) {
+        MyApplicationTheme(darkTheme = systemDark) {
           AuthScreen(onSignedIn = {})
-        } else {
-          key(user.uid) {
-            val viewModel: PlayerViewModel = viewModel(key = user.uid)
-            val navController = rememberNavController()
+        }
+      } else {
+        key(user.uid) {
+          val viewModel: PlayerViewModel = viewModel(key = user.uid)
+          val prefs by viewModel.userPreferences.collectAsStateWithLifecycle()
+          val darkTheme = when (prefs.themeMode) {
+            ThemeMode.SYSTEM -> systemDark
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+          }
+          val strings = remember(prefs.language) { stringsFor(prefs.language) }
+          val layoutDirection = remember(prefs.language) { layoutDirectionFor(prefs.language) }
 
-            NavHost(navController = navController, startDestination = "home") {
-              composable("home") {
-                HomeScreen(
-                  viewModel = viewModel,
-                  onNavigateToVideoPlayer = { item ->
-                    navController.navigate("video_player?id=${item.id}")
-                  },
-                  onNavigateToAudioPlayer = { item ->
-                    navController.navigate("audio_player?id=${item.id}")
-                  },
-                  onNavigateToStreaming = { navController.navigate("streaming") },
-                  onNavigateToAi = { navController.navigate("ai_playlist") },
-                  onNavigateToSettings = { navController.navigate("settings") }
-                )
-              }
-              composable("video_player?id={id}") { backStackEntry ->
-                val id = backStackEntry.arguments?.getString("id")
-                val mediaList by viewModel.mediaList.collectAsState()
-                val item = mediaList.find { it.id == id } ?: mediaList.firstOrNull()
-                if (item != null) {
-                  VideoPlayerScreen(
-                    viewModel = viewModel,
-                    mediaItem = item,
-                    onBack = { navController.popBackStack() }
-                  )
-                }
-              }
-              composable("audio_player?id={id}") { backStackEntry ->
-                val id = backStackEntry.arguments?.getString("id")
-                val mediaList by viewModel.mediaList.collectAsState()
-                val item = mediaList.find { it.id == id } ?: mediaList.firstOrNull()
-                if (item != null) {
-                  AudioPlayerScreen(
-                    viewModel = viewModel,
-                    mediaItem = item,
-                    onBack = { navController.popBackStack() }
-                  )
-                }
-              }
-              composable("streaming") {
-                StreamingScreen(
-                  viewModel = viewModel,
-                  onNavigateToVideoPlayer = { item ->
-                    navController.navigate("video_player?id=${item.id}")
-                  },
-                  onBack = { navController.popBackStack() }
-                )
-              }
-              composable("ai_playlist") {
-                AiPlaylistScreen(
-                  viewModel = viewModel,
-                  onBack = { navController.popBackStack() }
-                )
-              }
-              composable("settings") {
-                SettingsScreen(
-                  isDarkTheme = darkTheme,
-                  onThemeChanged = { darkTheme = it },
-                  onSignedOut = {},
-                  onBack = { navController.popBackStack() }
-                )
-              }
+          CompositionLocalProvider(
+            LocalAppStrings provides strings,
+            LocalLayoutDirection provides layoutDirection
+          ) {
+            MyApplicationTheme(
+              darkTheme = darkTheme,
+              accentStyle = prefs.accentStyle,
+              useRtlFont = prefs.language.isRtl
+            ) {
+              AdaptiveAppShell(viewModel = viewModel)
             }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdaptiveAppShell(viewModel: PlayerViewModel) {
+  val strings = LocalAppStrings.current
+  val navController = rememberNavController()
+  val navBackStackEntry by navController.currentBackStackEntryAsState()
+  val currentRoute = navBackStackEntry?.destination?.route ?: "home"
+  val isPlayerFullscreen = currentRoute.startsWith("video_player") || currentRoute.startsWith("audio_player")
+
+  val navItems = listOf(
+    Triple("home", strings.navLibrary, Icons.Default.VideoLibrary),
+    Triple("streaming", strings.navStreaming, Icons.Default.Tv),
+    Triple("ai_playlist", strings.navAi, Icons.Default.AutoAwesome),
+    Triple("settings", strings.navSettings, Icons.Default.Settings)
+  )
+
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val isTabletOrWide = maxWidth >= 600.dp
+
+    Scaffold(
+      bottomBar = {
+        if (!isTabletOrWide && !isPlayerFullscreen) {
+          NavigationBar {
+            navItems.forEach { (route, label, icon) ->
+              NavigationBarItem(
+                selected = currentRoute == route,
+                onClick = {
+                  navController.navigate(route) {
+                    popUpTo("home") { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                  }
+                },
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label) }
+              )
+            }
+          }
+        }
+      }
+    ) { innerPadding ->
+      Row(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(innerPadding)
+      ) {
+        if (isTabletOrWide && !isPlayerFullscreen) {
+          NavigationRail {
+            navItems.forEach { (route, label, icon) ->
+              NavigationRailItem(
+                selected = currentRoute == route,
+                onClick = {
+                  navController.navigate(route) {
+                    popUpTo("home") { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                  }
+                },
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label) }
+              )
+            }
+          }
+        }
+
+        NavHost(
+          navController = navController,
+          startDestination = "home",
+          modifier = Modifier.weight(1f)
+        ) {
+          composable("home") {
+            HomeScreen(
+              viewModel = viewModel,
+              onNavigateToVideoPlayer = { item -> navController.navigate("video_player?id=${item.id}") },
+              onNavigateToAudioPlayer = { item -> navController.navigate("audio_player?id=${item.id}") },
+              onNavigateToStreaming = { navController.navigate("streaming") },
+              onNavigateToAi = { navController.navigate("ai_playlist") },
+              onNavigateToSettings = { navController.navigate("settings") }
+            )
+          }
+          composable("video_player?id={id}") { backStackEntry ->
+            val id = backStackEntry.arguments?.getString("id")
+            val mediaList by viewModel.mediaList.collectAsState()
+            val currentMedia by viewModel.currentMedia.collectAsState()
+            val item = mediaList.find { it.id == id } ?: currentMedia ?: mediaList.firstOrNull()
+            if (item != null) {
+              VideoPlayerScreen(
+                viewModel = viewModel,
+                mediaItem = item,
+                onBack = { navController.popBackStack() }
+              )
+            }
+          }
+          composable("audio_player?id={id}") { backStackEntry ->
+            val id = backStackEntry.arguments?.getString("id")
+            val mediaList by viewModel.mediaList.collectAsState()
+            val currentMedia by viewModel.currentMedia.collectAsState()
+            val item = mediaList.find { it.id == id } ?: currentMedia ?: mediaList.firstOrNull()
+            if (item != null) {
+              AudioPlayerScreen(
+                viewModel = viewModel,
+                mediaItem = item,
+                onBack = { navController.popBackStack() }
+              )
+            }
+          }
+          composable("streaming") {
+            StreamingScreen(
+              viewModel = viewModel,
+              onNavigateToVideoPlayer = { item -> navController.navigate("video_player?id=${item.id}") },
+              onBack = { navController.popBackStack() }
+            )
+          }
+          composable("ai_playlist") {
+            AiPlaylistScreen(
+              viewModel = viewModel,
+              onPlayMedia = { item ->
+                if (item.type == MediaType.AUDIO) navController.navigate("audio_player?id=${item.id}")
+                else navController.navigate("video_player?id=${item.id}")
+              },
+              onBack = { navController.popBackStack() }
+            )
+          }
+          composable("settings") {
+            SettingsScreen(
+              viewModel = viewModel,
+              onSignedOut = {},
+              onBack = { navController.popBackStack() }
+            )
           }
         }
       }
